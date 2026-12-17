@@ -8,7 +8,8 @@
         </div>
         <div class="flex items-center gap-3">
             @if(in_array(auth()->user()->role, ['super_admin', 'admin']))
-            <a href="{{ route('export.dossiers') }}" class="btn-secondary">
+            <a href="{{ route('export.dossiers', array_filter(['statut' => $filterStatut, 'client_id' => $filterClient, 'user_id' => $filterResponsable, 'annee' => $filterAnnee])) }}"
+               class="btn-secondary" title="Exporte les dossiers correspondant aux filtres (statut, responsable, client, année)">
                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
                 </svg>
@@ -87,15 +88,21 @@
     {{-- ── Filters ──────────────────────────────────────────────── --}}
     <div class="card">
         <div class="card-body">
-            <div class="grid grid-cols-2 md:grid-cols-7 gap-4">
+            <div class="grid grid-cols-2 md:grid-cols-8 gap-4">
                 <div class="md:col-span-2">
                     <input wire:model.live.debounce.300ms="search" type="search"
                            class="form-input" placeholder="Référence, affaire, client, fournisseur…">
                 </div>
+                <select wire:model.live="filterAnnee" class="form-select" title="Année de réception de la commande">
+                    <option value="">Toutes les années</option>
+                    @foreach($annees as $a)
+                        <option value="{{ $a }}">{{ $a }}</option>
+                    @endforeach
+                </select>
                 <select wire:model.live="filterStatut" class="form-select">
                     <option value="">Tous les statuts</option>
                     <option value="en_cours">En cours (non finalisés)</option>
-                    <option value="en_attente">En attente</option>
+                    <option value="en_attente">Commande reçue</option>
                     <option value="mad_fournisseur">MAD Fournisseur</option>
                     <option value="facture">Facturé</option>
                     <option value="transitaire_ok">Transitaire OK</option>

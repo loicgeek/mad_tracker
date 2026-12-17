@@ -31,6 +31,7 @@ class DossierForm extends Component
     public string $incoterm = 'FCA_USINE';
     public string $incoterm_lieu = '';
     public string $date_promise_client = '';
+    public string $date_reception_commande = '';
     public string $categorie = '';
     public string $type_commande = '';
 
@@ -115,6 +116,7 @@ class DossierForm extends Component
             'incoterm'                    => 'required|in:FCA_USINE,FCA_TRANSITAIRE,CPT,CFR,EXW,FOB,CIF,AUTRES',
             'type_commande'               => 'nullable|in:standard,pj_c1,pj_c2,pj_c3,c1,c2,c3',
             'date_promise_client'         => 'nullable|date',
+            'date_reception_commande'     => 'nullable|date',
             'transporteur_id'             => 'nullable|exists:transporteurs,id',
             'cout_reel'                   => 'nullable|numeric|min:0',
             'liv_motif_retard'            => 'nullable|string|max:500',
@@ -165,6 +167,7 @@ class DossierForm extends Component
         $this->incoterm          = $d->incoterm;
         $this->incoterm_lieu     = $d->incoterm_lieu ?? '';
         $this->date_promise_client = $d->date_promise_client?->format('Y-m-d') ?? '';
+        $this->date_reception_commande = $d->date_reception_commande?->format('Y-m-d') ?? '';
         $this->categorie         = $d->categorie ?? '';
         $this->type_commande     = $d->type_commande ?? '';
         $this->transporteur_id   = $d->transporteur_id;
@@ -255,6 +258,8 @@ class DossierForm extends Component
                 'incoterm'             => $this->incoterm,
                 'incoterm_lieu'        => $this->incoterm_lieu ?: null,
                 'date_promise_client'  => $this->date_promise_client ?: null,
+                // Vide → lue dans la référence par le modèle (Dossier::booted).
+                'date_reception_commande' => $this->date_reception_commande ?: null,
                 'categorie'            => $this->categorie ?: null,
                 'type_commande'    => $this->type_commande ?: null,
                 'transporteur_id'  => $this->transporteur_id ?: null,
@@ -380,6 +385,14 @@ class DossierForm extends Component
 
         $this->dispatch('notify', type: 'success', message: $this->isEdit ? 'Dossier mis à jour.' : 'Dossier créé.');
         $this->redirect(route('dossiers.index'));
+    }
+
+    /** Pré-remplit la date de réception de commande avec la date de la référence. */
+    public function updatedReferenceAffaire(string $value): void
+    {
+        if ($this->date_reception_commande === '') {
+            $this->date_reception_commande = Dossier::dateDepuisReference($value) ?? '';
+        }
     }
 
     /**

@@ -191,7 +191,7 @@
                 <div class="grid grid-cols-2 gap-5">
                     <div class="form-group">
                         <label class="form-label">Référence affaire <span class="text-red-500">*</span></label>
-                        <input wire:model="reference_affaire" type="text" class="form-input" placeholder="190923-003AG">
+                        <input wire:model.blur="reference_affaire" type="text" class="form-input" placeholder="190923-003AG">
                         @error('reference_affaire') <p class="form-error">{{ $message }}</p> @enderror
                     </div>
                     <div class="form-group">
@@ -267,6 +267,14 @@
                         <input wire:model="incoterm_lieu" type="text" class="form-input" placeholder="FCA Transitaire France">
                     </div>
                     <div class="form-group">
+                        <label class="form-label">Date réception commande
+                            <span class="text-xs text-slate-400 font-normal">(sert au filtre par année)</span>
+                        </label>
+                        <input wire:model="date_reception_commande" type="date" class="form-input">
+                        <p class="text-xs text-slate-400 mt-1">Pré-remplie avec la date de la référence ; le dossier peut être créé dès la réception de la commande.</p>
+                        @error('date_reception_commande') <p class="form-error">{{ $message }}</p> @enderror
+                    </div>
+                    <div class="form-group">
                         <label class="form-label">Date de MAD promise au client sur AR</label>
                         <input wire:model="date_promise_client" type="date" class="form-input">
                         @error('date_promise_client') <p class="form-error">{{ $message }}</p> @enderror
@@ -290,9 +298,7 @@
                         @error('mad_date_prevue') <p class="form-error">{{ $message }}</p> @enderror
                     </div>
                     <div class="form-group">
-                        <label class="form-label">Date MAD fournisseur
-                            <span class="text-xs text-slate-400 font-normal">(confirmation fournisseur)</span>
-                        </label>
+                        <label class="form-label">Date MAD sur AR fournisseur</label>
                         <input wire:model="mad_date_fournisseur" type="date" class="form-input">
                         @error('mad_date_fournisseur') <p class="form-error">{{ $message }}</p> @enderror
                     </div>

@@ -107,7 +107,7 @@ class Dashboard extends Component
             ->toArray();
 
         $labels = ['en_attente','mad_fournisseur','facture','transitaire_ok','enleve','livre','finalise'];
-        $labelsNice = ['En attente','MAD Fourn.','Facturé','Transitaire OK','Enlevé','Livré','Finalisé'];
+        $labelsNice = ['Commande reçue','MAD Fourn.','Facturé','Transitaire OK','Enlevé','Livré','Finalisé'];
         $this->chartStatuts = [
             'labels' => $labelsNice,
             'data'   => array_map(fn($s) => $statutData[$s] ?? 0, $labels),
@@ -118,10 +118,10 @@ class Dashboard extends Component
             ->whereNotNull('cout_reel')
             ->whereNotNull('cout_transitaire')
             ->whereNull('deleted_at')
-            ->where('created_at', '>=', now()->subYear())
+            ->where('date_reception_commande', '>=', now()->subYear()->startOfMonth()->toDateString())
             ->select(
-                DB::raw('YEAR(created_at) as year'),
-                DB::raw('MONTH(created_at) as month'),
+                DB::raw('YEAR(date_reception_commande) as year'),
+                DB::raw('MONTH(date_reception_commande) as month'),
                 DB::raw('AVG(cout_transitaire) as moy_prevu'),
                 DB::raw('AVG(cout_reel) as moy_reel'),
             )
@@ -137,11 +137,11 @@ class Dashboard extends Component
 
         // Dossiers par mois (12 derniers mois)
         $monthly = Dossier::select(
-                DB::raw('YEAR(created_at) as year'),
-                DB::raw('MONTH(created_at) as month'),
+                DB::raw('YEAR(date_reception_commande) as year'),
+                DB::raw('MONTH(date_reception_commande) as month'),
                 DB::raw('count(*) as total')
             )
-            ->where('created_at', '>=', now()->subYear())
+            ->where('date_reception_commande', '>=', now()->subYear()->startOfMonth()->toDateString())
             ->groupBy('year', 'month')
             ->orderBy('year')->orderBy('month')
             ->get();

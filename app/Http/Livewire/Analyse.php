@@ -6,11 +6,12 @@ use Livewire\Component;
 use App\Models\Dossier;
 use App\Models\Client;
 use App\Models\Fournisseur;
+use App\Support\Periode;
 use Illuminate\Support\Facades\DB;
 
 class Analyse extends Component
 {
-    public string $periode  = '12'; // mois
+    public string $periode  = '12'; // nombre de mois, ou une année (« 2026 ») — cf. App\Support\Periode
     public string $groupBy  = 'fournisseur';
     public string $viewMode = 'chart'; // table | chart
 
@@ -30,9 +31,9 @@ class Analyse extends Component
 
     private function loadData(): void
     {
-        $since = now()->subMonths((int) $this->periode);
+        $periode = $this->periode;
 
-        $base = Dossier::query()->where('created_at', '>=', $since);
+        $base = Dossier::query()->tap(fn ($q) => Periode::appliquer($q, $periode));
 
         // Stats globales
         $this->statsGlobales = [
@@ -44,7 +45,7 @@ class Analyse extends Component
             'moy_traitement'  => round(
                 DB::table('etape_transitaires')
                     ->join('dossiers', 'dossiers.id', '=', 'etape_transitaires.dossier_id')
-                    ->where('dossiers.created_at', '>=', $since)
+                    ->tap(fn ($q) => Periode::appliquer($q, $periode))
                     ->whereNotNull('temps_traitement_jours')
                     ->avg('temps_traitement_jours') ?? 0, 1
             ),
@@ -53,7 +54,7 @@ class Analyse extends Component
             'ecart_moyen_mad' => round(
                 DB::table('etape_mad_fournisseurs')
                     ->join('dossiers','dossiers.id','=','etape_mad_fournisseurs.dossier_id')
-                    ->where('dossiers.created_at','>=',$since)
+                    ->tap(fn ($q) => Periode::appliquer($q, $periode))
                     ->whereNotNull('date_mad_reelle')
                     ->whereNotNull('date_mad_prevue')
                     ->selectRaw('AVG(DATEDIFF(date_mad_reelle, date_mad_prevue)) as ecart')
@@ -65,7 +66,7 @@ class Analyse extends Component
         $this->parFournisseur = DB::table('dossiers')
             ->join('fournisseurs', 'fournisseurs.id', '=', 'dossiers.fournisseur_id')
             ->leftJoin('etape_transitaires', 'etape_transitaires.dossier_id', '=', 'dossiers.id')
-            ->where('dossiers.created_at', '>=', $since)
+            ->tap(fn ($q) => Periode::appliquer($q, $periode))
             ->groupBy('fournisseurs.id', 'fournisseurs.nom')
             ->select(
                 'fournisseurs.nom',
@@ -81,7 +82,7 @@ class Analyse extends Component
         // Par client
         $this->parClient = DB::table('dossiers')
             ->join('clients', 'clients.id', '=', 'dossiers.client_id')
-            ->where('dossiers.created_at', '>=', $since)
+            ->tap(fn ($q) => Periode::appliquer($q, $periode))
             ->groupBy('clients.id', 'clients.nom')
             ->select(
                 'clients.nom',
@@ -95,7 +96,7 @@ class Analyse extends Component
 
         // Par incoterm
         $this->parIncoterm = DB::table('dossiers')
-            ->where('created_at', '>=', $since)
+            ->tap(fn ($q) => Periode::appliquer($q, $periode))
             ->groupBy('incoterm')
             ->select(
                 'incoterm',
@@ -109,7 +110,7 @@ class Analyse extends Component
         // Par responsable
         $this->parResponsable = DB::table('dossiers')
             ->join('users', 'users.id', '=', 'dossiers.user_id')
-            ->where('dossiers.created_at', '>=', $since)
+            ->tap(fn ($q) => Periode::appliquer($q, $periode))
             ->groupBy('users.id', 'users.nom', 'users.prenom', 'users.initiales')
             ->select(
                 DB::raw('CONCAT(users.prenom, " ", users.nom) as nom'),
@@ -126,7 +127,7 @@ class Analyse extends Component
         $this->parTransporteur = DB::table('dossiers')
             ->join('transporteurs', 'transporteurs.id', '=', 'dossiers.transporteur_id')
             ->leftJoin('etape_livraisons', 'etape_livraisons.dossier_id', '=', 'dossiers.id')
-            ->where('dossiers.created_at', '>=', $since)
+            ->tap(fn ($q) => Periode::appliquer($q, $periode))
             ->whereNull('dossiers.deleted_at')
             ->groupBy('transporteurs.id', 'transporteurs.nom')
             ->select(
@@ -152,7 +153,7 @@ class Analyse extends Component
 
         // Par type de commande
         $this->parType = DB::table('dossiers')
-            ->where('dossiers.created_at', '>=', $since)
+            ->tap(fn ($q) => Periode::appliquer($q, $periode))
             ->whereNull('dossiers.deleted_at')
             ->whereNotNull('type_commande')
             ->leftJoin('etape_livraisons', 'etape_livraisons.dossier_id', '=', 'dossiers.id')
@@ -174,7 +175,7 @@ class Analyse extends Component
         // Délais de validation des documents (écart MAD réelle → date validation document)
         $this->delaiValidationDocs = DB::table('dossiers')
             ->join('etape_mad_fournisseurs', 'etape_mad_fournisseurs.dossier_id', '=', 'dossiers.id')
-            ->where('dossiers.created_at', '>=', $since)
+            ->tap(fn ($q) => Periode::appliquer($q, $periode))
             ->whereNull('dossiers.deleted_at')
             ->whereNotNull('etape_mad_fournisseurs.date_mad_reelle')
             ->whereNotNull('etape_mad_fournisseurs.date_validation_document')
@@ -194,7 +195,7 @@ class Analyse extends Component
         $this->echeancierPaiements = DB::table('dossiers')
             ->join('etape_facturations', 'etape_facturations.dossier_id', '=', 'dossiers.id')
             ->join('clients', 'clients.id', '=', 'dossiers.client_id')
-            ->where('dossiers.created_at', '>=', $since)
+            ->tap(fn ($q) => Periode::appliquer($q, $periode))
             ->whereNull('dossiers.deleted_at')
             ->whereNotNull('etape_facturations.date_echeance_facture')
             ->select(
@@ -219,7 +220,7 @@ class Analyse extends Component
         // Délai moyen par incoterm
         $this->delaiParIncoterm = DB::table('dossiers')
             ->join('etape_livraisons', 'etape_livraisons.dossier_id', '=', 'dossiers.id')
-            ->where('dossiers.created_at', '>=', $since)
+            ->tap(fn ($q) => Periode::appliquer($q, $periode))
             ->whereNull('dossiers.deleted_at')
             ->whereNotNull('etape_livraisons.ecart_livraison_jours')
             ->groupBy('dossiers.incoterm')

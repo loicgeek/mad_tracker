@@ -7,26 +7,26 @@ use App\Exports\DossiersExport;
 use App\Models\Dossier;
 use Maatwebsite\Excel\Facades\Excel;
 use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\Periode;
 use Illuminate\Support\Facades\DB;
 
 class ExportController extends Controller
 {
     public function dossiers(Request $request)
     {
-        $filters = $request->only(['statut', 'client_id', 'user_id']);
+        $filters = $request->only(['statut', 'client_id', 'user_id', 'annee']);
         $filename = 'dossiers-mad-' . now()->format('Y-m-d') . '.xlsx';
         return Excel::download(new DossiersExport($filters), $filename);
     }
 
     public function analyses(Request $request)
     {
-        $periode = (int) $request->query('periode', 12);
-        $since   = now()->subMonths($periode);
+        $periode = (string) $request->query('periode', '12');
 
         $parFournisseur = DB::table('dossiers')
             ->join('fournisseurs', 'fournisseurs.id', '=', 'dossiers.fournisseur_id')
             ->leftJoin('etape_transitaires', 'etape_transitaires.dossier_id', '=', 'dossiers.id')
-            ->where('dossiers.created_at', '>=', $since)
+            ->tap(fn ($q) => Periode::appliquer($q, $periode))
             ->groupBy('fournisseurs.id', 'fournisseurs.nom')
             ->select('fournisseurs.nom',
                 DB::raw('COUNT(dossiers.id) as total'),
@@ -36,7 +36,7 @@ class ExportController extends Controller
 
         $parClient = DB::table('dossiers')
             ->join('clients', 'clients.id', '=', 'dossiers.client_id')
-            ->where('dossiers.created_at', '>=', $since)
+            ->tap(fn ($q) => Periode::appliquer($q, $periode))
             ->groupBy('clients.id', 'clients.nom')
             ->select('clients.nom',
                 DB::raw('COUNT(dossiers.id) as total'),
@@ -44,7 +44,7 @@ class ExportController extends Controller
             ->orderByDesc('total')->get();
 
         $parIncoterm = DB::table('dossiers')
-            ->where('created_at', '>=', $since)
+            ->tap(fn ($q) => Periode::appliquer($q, $periode))
             ->groupBy('incoterm')
             ->select('incoterm',
                 DB::raw('COUNT(*) as total'),
@@ -53,7 +53,7 @@ class ExportController extends Controller
 
         $parResponsable = DB::table('dossiers')
             ->join('users', 'users.id', '=', 'dossiers.user_id')
-            ->where('dossiers.created_at', '>=', $since)
+            ->tap(fn ($q) => Periode::appliquer($q, $periode))
             ->groupBy('users.id', 'users.nom', 'users.prenom', 'users.initiales')
             ->select(DB::raw('CONCAT(users.prenom, " ", users.nom) as nom'), 'users.initiales',
                 DB::raw('COUNT(dossiers.id) as total'),
@@ -64,7 +64,7 @@ class ExportController extends Controller
         $parTransporteur = DB::table('dossiers')
             ->join('transporteurs', 'transporteurs.id', '=', 'dossiers.transporteur_id')
             ->leftJoin('etape_livraisons', 'etape_livraisons.dossier_id', '=', 'dossiers.id')
-            ->where('dossiers.created_at', '>=', $since)->whereNull('dossiers.deleted_at')
+            ->tap(fn ($q) => Periode::appliquer($q, $periode))->whereNull('dossiers.deleted_at')
             ->groupBy('transporteurs.id', 'transporteurs.nom')
             ->select('transporteurs.nom',
                 DB::raw('COUNT(dossiers.id) as total'),
@@ -81,7 +81,7 @@ class ExportController extends Controller
             });
 
         $parType = DB::table('dossiers')
-            ->where('dossiers.created_at', '>=', $since)->whereNull('dossiers.deleted_at')
+            ->tap(fn ($q) => Periode::appliquer($q, $periode))->whereNull('dossiers.deleted_at')
             ->whereNotNull('type_commande')
             ->leftJoin('etape_livraisons', 'etape_livraisons.dossier_id', '=', 'dossiers.id')
             ->groupBy('dossiers.type_commande')
@@ -94,7 +94,7 @@ class ExportController extends Controller
 
         $delaiParIncoterm = DB::table('dossiers')
             ->join('etape_livraisons', 'etape_livraisons.dossier_id', '=', 'dossiers.id')
-            ->where('dossiers.created_at', '>=', $since)->whereNull('dossiers.deleted_at')
+            ->tap(fn ($q) => Periode::appliquer($q, $periode))->whereNull('dossiers.deleted_at')
             ->whereNotNull('etape_livraisons.ecart_livraison_jours')
             ->groupBy('dossiers.incoterm')
             ->select('dossiers.incoterm',
@@ -109,7 +109,7 @@ class ExportController extends Controller
             fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF)); // BOM UTF-8
 
             // Section 1 — Par fournisseur
-            fputcsv($out, ["=== Par fournisseur (periode: {$periode} mois) ==="], ';');
+            fputcsv($out, ["=== Par fournisseur (période : " . Periode::libelle($periode) . ") ==="], ';');
             fputcsv($out, ['Fournisseur', 'Total', 'Finalisés', 'Moy. traitement (j)'], ';');
             foreach ($parFournisseur as $r) {
                 fputcsv($out, [$r->nom, $r->total, $r->finalises, $r->moy_traitement ?? ''], ';');

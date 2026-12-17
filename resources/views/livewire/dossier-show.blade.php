@@ -40,6 +40,9 @@
             <p class="text-xs text-slate-500 mb-1">Client</p>
             <p class="font-semibold text-slate-900">{{ $dossier->client->nom }}</p>
             <p class="text-xs text-slate-400">{{ $dossier->pays_destination }}</p>
+            @if($dossier->date_reception_commande)
+                <p class="text-xs text-slate-400">Commande reçue le {{ $dossier->date_reception_commande->format('d/m/Y') }}</p>
+            @endif
         </div>
         <div class="card p-4">
             <p class="text-xs text-slate-500 mb-1">Fournisseur</p>
@@ -246,6 +249,9 @@
                         <div class="text-xs text-slate-500 space-y-1.5">
                             @if($mad->date_mad_prevue)
                                 <p>Prévue : <strong>{{ $mad->date_mad_prevue->format('d/m/Y') }}</strong></p>
+                            @endif
+                            @if($mad->date_mad_fournisseur)
+                                <p>Sur AR fournisseur : <strong>{{ $mad->date_mad_fournisseur->format('d/m/Y') }}</strong></p>
                             @endif
                             @if($mad->date_mad_reelle)
                                 <p>Réelle : <strong>{{ $mad->date_mad_reelle->format('d/m/Y') }}</strong>

@@ -8,11 +8,18 @@
         </div>
         <div class="flex items-center gap-3">
             <label class="text-sm text-slate-600">Période :</label>
-            <select wire:model.live="periode" class="form-select w-36">
-                <option value="3">3 mois</option>
-                <option value="6">6 mois</option>
-                <option value="12">12 mois</option>
-                <option value="24">24 mois</option>
+            <select wire:model.live="periode" class="form-select w-44" title="Selon la date de réception de commande">
+                <optgroup label="Glissant">
+                    <option value="3">3 derniers mois</option>
+                    <option value="6">6 derniers mois</option>
+                    <option value="12">12 derniers mois</option>
+                    <option value="24">24 derniers mois</option>
+                </optgroup>
+                <optgroup label="Par année">
+                    @foreach(\App\Models\Dossier::annees() as $a)
+                        <option value="{{ $a }}">{{ $a }}</option>
+                    @endforeach
+                </optgroup>
             </select>
 
             {{-- Vue toggle --}}
