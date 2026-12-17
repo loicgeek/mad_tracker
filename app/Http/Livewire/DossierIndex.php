@@ -22,6 +22,7 @@ class DossierIndex extends Component
     public string $filterIncoterm    = '';
     public string $filterAlertes     = '';
     public string $filterType        = '';
+    public string $filterAnnee       = '';
     public string $sortField         = 'created_at';
     public string $sortDirection     = 'desc';
     public int    $perPage           = 25;
@@ -35,6 +36,7 @@ class DossierIndex extends Component
         'filterIncoterm'    => ['except' => ''],
         'filterAlertes'     => ['except' => ''],
         'filterType'        => ['except' => ''],
+        'filterAnnee'       => ['except' => ''],
         'sortField'         => ['except' => 'created_at'],
         'sortDirection'     => ['except' => 'desc'],
     ];
@@ -43,6 +45,7 @@ class DossierIndex extends Component
     public function updatingFilterStatut(): void  { $this->resetPage(); }
     public function updatingFilterClient(): void  { $this->resetPage(); }
     public function updatingFilterType(): void    { $this->resetPage(); }
+    public function updatingFilterAnnee(): void   { $this->resetPage(); }
     public function updatingFilterAlertes(): void { $this->resetPage(); }
     public function updatingFilterResponsable(): void { $this->resetPage(); }
 
@@ -106,11 +109,13 @@ class DossierIndex extends Component
             ->when($this->filterIncoterm,    fn($q) => $q->where('incoterm', $this->filterIncoterm))
             ->when($this->filterAlertes !== '', fn($q) => $q->withAlerte($this->filterAlertes))
             ->when($this->filterType, fn($q) => $q->where('type_commande', $this->filterType))
+            ->annee($this->filterAnnee)
             ->orderBy($this->sortField, $this->sortDirection);
 
         return view('livewire.dossier-index', [
             'dossiers'     => $query->paginate($this->perPage),
             'clients'      => Client::orderBy('nom')->get(),
+            'annees'       => Dossier::annees(),
             'responsables' => User::orderBy('nom')->get(),
             'totalAlertes' => Dossier::withAlertes()->count(),
             'alertesParType' => $this->compterAlertesParType(),

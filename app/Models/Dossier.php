@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use App\Models\Transporteur;
 
@@ -18,7 +19,7 @@ class Dossier extends Model
     protected $fillable = [
         'reference', 'user_id', 'client_id', 'fournisseur_id',
         'numero_facture', 'reference_affaire', 'pays_destination',
-        'incoterm', 'incoterm_lieu', 'date_promise_client', 'categorie',
+        'incoterm', 'incoterm_lieu', 'date_promise_client', 'date_reception_commande', 'categorie',
         'type_commande', 'transporteur_id',
         'transitaire_nom', 'transitaire_contact',
         'poids', 'dimensions', 'cout_transitaire', 'cout_reel',
@@ -32,6 +33,7 @@ class Dossier extends Model
 
     protected $casts = [
         'date_promise_client'          => 'date',
+        'date_reception_commande'      => 'date',
         'poids'                        => 'decimal:2',
         'cout_transitaire'             => 'decimal:2',
         'cout_reel'                    => 'decimal:2',
@@ -113,6 +115,19 @@ class Dossier extends Model
         'alerte_mad_reelle_manquante',
     ];
 
+    protected static function booted(): void
+    {
+        // Date de réception de commande : sert au filtre par année. Si elle
+        // n'est pas saisie, on la lit dans la référence (« AN 250220-001FI »
+        // → 20/02/2025), sinon on prend le jour de création du dossier.
+        static::saving(function (Dossier $dossier) {
+            if (! $dossier->date_reception_commande) {
+                $dossier->date_reception_commande = self::dateDepuisReference($dossier->reference_affaire)
+                    ?? ($dossier->created_at ?? now())->toDateString();
+            }
+        });
+    }
+
     // ── Relations ──────────────────────────────────────────────────
 
     public function user(): BelongsTo
@@ -174,7 +189,7 @@ class Dossier extends Model
     public function getStatutLabelAttribute(): string
     {
         return match($this->statut) {
-            'en_attente'      => 'En attente',
+            'en_attente'      => 'Commande reçue',
             'mad_fournisseur' => 'MAD Fournisseur',
             'facture'         => 'Facturé',
             'transitaire_ok'  => 'Transitaire OK',
@@ -227,7 +242,7 @@ class Dossier extends Model
     public function getActionSuggereeAttribute(): string
     {
         return match($this->statut) {
-            'en_attente'      => 'Saisir la date MAD fournisseur prévue',
+            'en_attente'      => 'Suivre la date MAD sur AR fournisseur jusqu\'à la mise à disposition réelle',
             'mad_fournisseur' => 'Vérifier les documents reçus et émettre la facture',
             'facture'         => 'Communiquer les instructions au transitaire',
             'transitaire_ok'  => 'Confirmer la date d\'enlèvement',
@@ -382,8 +397,12 @@ class Dossier extends Model
             $this->statut = 'transitaire_ok';
         } elseif ($this->etapeFacturation?->complete) {
             $this->statut = 'facture';
-        } else {
+        } elseif ($this->etapeMadFournisseur?->date_mad_reelle) {
             $this->statut = 'mad_fournisseur';
+        } else {
+            // Dossier créé dès la réception de commande : la marchandise
+            // n'est pas encore prête tant que la date MAD réelle est vide.
+            $this->statut = 'en_attente';
         }
 
         $this->saveQuietly();
@@ -457,6 +476,41 @@ class Dossier extends Model
     public function scopeFinalises($query)
     {
         return $query->where('statut', 'finalise');
+    }
+
+    /** Affaires d'une année, selon la date de réception de commande. */
+    public function scopeAnnee($query, int|string|null $annee)
+    {
+        return $annee ? $query->whereYear($query->qualifyColumn('date_reception_commande'), (int) $annee) : $query;
+    }
+
+    /** Années présentes, de la plus récente à la plus ancienne (pour les filtres). */
+    public static function annees(): array
+    {
+        return static::query()
+            ->whereNotNull('date_reception_commande')
+            ->selectRaw('DISTINCT YEAR(date_reception_commande) as annee')
+            ->orderByDesc('annee')
+            ->pluck('annee')
+            ->map(fn ($a) => (int) $a)
+            ->all();
+    }
+
+    /**
+     * Date contenue dans la référence affaire : « AN 250220-001FI » → 2025-02-20.
+     * Null si la référence ne contient pas de date AAMMJJ valide.
+     */
+    public static function dateDepuisReference(?string $reference): ?string
+    {
+        if (! $reference || ! preg_match('/(?<!\d)(\d{2})(\d{2})(\d{2})-/', $reference, $m)) {
+            return null;
+        }
+
+        [, $aa, $mm, $jj] = $m;
+
+        return checkdate((int) $mm, (int) $jj, 2000 + (int) $aa)
+            ? Carbon::create(2000 + (int) $aa, (int) $mm, (int) $jj)->toDateString()
+            : null;
     }
 
     // ── Static Helpers ─────────────────────────────────────────────

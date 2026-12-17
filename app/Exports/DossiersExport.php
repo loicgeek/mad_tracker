@@ -25,15 +25,20 @@ class DossiersExport implements FromQuery, WithHeadings, WithMapping, WithStyles
 
     public function query()
     {
+        $statut = $this->filters['statut'] ?? null;
+
         return Dossier::query()
             ->with([
                 'client','user','fournisseur','transporteur',
                 'etapeMadFournisseur','etapeFacturation',
                 'etapeTransitaire','etapeLivraison','etapeCloture',
             ])
-            ->when($this->filters['statut'] ?? null, fn($q, $v) => $q->where('statut', $v))
+            ->when($statut === 'en_cours', fn($q) => $q->enCours())
+            ->when($statut && $statut !== 'en_cours', fn($q) => $q->where('statut', $statut))
             ->when($this->filters['client_id'] ?? null, fn($q, $v) => $q->where('client_id', $v))
-            ->orderBy('created_at', 'desc');
+            ->when($this->filters['user_id'] ?? null, fn($q, $v) => $q->where('user_id', $v))
+            ->annee($this->filters['annee'] ?? null)
+            ->orderByDesc('date_reception_commande')->orderByDesc('created_at');
     }
 
     public function headings(): array
@@ -42,9 +47,9 @@ class DossiersExport implements FromQuery, WithHeadings, WithMapping, WithStyles
             'Référence', 'Type', 'Responsable', 'N° Facture', 'Affaire',
             'Client', 'Pays', 'Fournisseur', 'Incoterm', 'Lieu Incoterm',
             'Transporteur', 'Poids (kg)', 'Coût Prévu', 'Coût Réel', 'Écart Coût',
-            'Statut',
+            'Statut', 'Réception Commande',
             // Étape 1
-            'MAD Prévue', 'MAD Réelle', 'Écart MAD (j)',
+            'MAD Prévue', 'MAD sur AR Fourn.', 'MAD Réelle', 'Écart MAD (j)',
             'Docs Reçus', 'Photos Reçues', 'Obs. MAD Fourn.',
             // Étape 2
             'Facturé', 'Date Facturation', 'N° Facture Interne',
@@ -91,8 +96,10 @@ class DossiersExport implements FromQuery, WithHeadings, WithMapping, WithStyles
             $d->cout_reel,
             $ecartCout,
             $d->statut_label,
+            $d->date_reception_commande?->format('d/m/Y'),
             // MAD
             $mad?->date_mad_prevue?->format('d/m/Y'),
+            $mad?->date_mad_fournisseur?->format('d/m/Y'),
             $mad?->date_mad_reelle?->format('d/m/Y'),
             $mad?->ecart_jours,
             $mad?->docs_recus    ? 'OUI' : 'NON',
